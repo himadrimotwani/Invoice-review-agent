@@ -2,9 +2,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-data/generated/
-data/uploads/
-data/records/
+data/
 *.egg-info/
 .DS_Store
 .env
