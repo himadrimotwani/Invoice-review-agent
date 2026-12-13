@@ -69,6 +69,54 @@ def reconcile_invoice(extracted: ExtractedInvoice, po: PurchaseOrder) -> Reconci
         except (TypeError, ValueError):
             unsupported_fields.append("total")
 
+    # Compare line items when extracted
+    if extracted.line_items:
+        po_by_desc = {item.description.strip().lower(): item for item in po.items}
+        seen_descs: set[str] = set()
+        for inv_item in extracted.line_items:
+            desc = str(inv_item.get("description", "")).strip()
+            key = desc.lower()
+            seen_descs.add(key)
+            po_item = po_by_desc.get(key)
+            if po_item is None:
+                discrepancies.append(
+                    Discrepancy(
+                        field=f"line_item:{desc}",
+                        invoice_value=inv_item,
+                        po_value=None,
+                        reason=f"Line item '{desc}' not found on purchase order {po.po_number}",
+                    )
+                )
+                continue
+            if int(inv_item.get("quantity", -1)) != po_item.quantity:
+                discrepancies.append(
+                    Discrepancy(
+                        field=f"line_item:{desc}:quantity",
+                        invoice_value=inv_item.get("quantity"),
+                        po_value=po_item.quantity,
+                        reason=f"Line '{desc}' quantity ({inv_item.get('quantity')}) differs from PO ({po_item.quantity})",
+                    )
+                )
+            if abs(float(inv_item.get("unit_price", -1)) - po_item.unit_price) > 0.01:
+                discrepancies.append(
+                    Discrepancy(
+                        field=f"line_item:{desc}:unit_price",
+                        invoice_value=inv_item.get("unit_price"),
+                        po_value=po_item.unit_price,
+                        reason=f"Line '{desc}' unit price (${inv_item.get('unit_price')}) differs from PO (${po_item.unit_price:.2f})",
+                    )
+                )
+        for key, po_item in po_by_desc.items():
+            if key not in seen_descs:
+                discrepancies.append(
+                    Discrepancy(
+                        field=f"line_item:{po_item.description}",
+                        invoice_value=None,
+                        po_value=po_item.model_dump(),
+                        reason=f"PO line item '{po_item.description}' missing from invoice",
+                    )
+                )
+
     needs_review = bool(discrepancies or unsupported_fields)
     status = "needs_review" if needs_review else "ready_for_approval"
     return ReconciliationResult(

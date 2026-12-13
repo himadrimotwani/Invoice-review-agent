@@ -84,6 +84,7 @@ class OCRRulesExtractor:
         invoice_number = self._match_invoice_number(img, lines)
         total_quantity = self._match_total_quantity(img, lines)
         total = self._match_total(img, lines)
+        line_items = self._match_line_items(img, lines)
 
         elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
         return ExtractedInvoice(
@@ -92,6 +93,7 @@ class OCRRulesExtractor:
             invoice_number=invoice_number,
             total_quantity=total_quantity,
             total=total,
+            line_items=line_items,
             processing_time_ms=elapsed_ms,
             is_simulated=False,
         )
@@ -117,6 +119,31 @@ class OCRRulesExtractor:
                     return self._make_field(img, line, val)
         return ExtractedField(value=None, supported=False)
 
+    def _match_line_items(self, img: Image.Image, lines: list[OCRLine]) -> list[dict]:
+        pattern = re.compile(
+            r"^(?P<desc>[A-Za-z][A-Za-z0-9\s\-]{2,}?)\s+(?:\|\s*Qty:\s*|\s*)(?P<qty>\d+)\s+(?:\|\s*)?\$?(?P<unit>\d+(?:\.\d{1,2})?)\s+(?:\|\s*)?\$?(?P<line>\d+(?:\.\d{1,2})?)$",
+            re.I,
+        )
+        items: list[dict] = []
+        for line in lines:
+            m = pattern.match(line.text.strip())
+            if not m:
+                continue
+            desc = m.group("desc").strip()
+            if desc.lower() in {"description", "item", "line description"}:
+                continue
+            items.append(
+                {
+                    "description": desc,
+                    "quantity": int(m.group("qty")),
+                    "unit_price": float(m.group("unit")),
+                    "line_total": float(m.group("line")),
+                    "source_text": line.text,
+                    "crop_base64": _crop_to_base64(img, line.bbox),
+                }
+            )
+        return items
+
     def _match_invoice_number(self, img: Image.Image, lines: list[OCRLine]) -> ExtractedField:
         pattern = re.compile(
             r"(?:Invoice\s*#|Invoice\s*Number|Inv\s*No|Bill\s*No)\s*[:\-]\s*([A-Z0-9\-]+)",
@@ -128,6 +155,31 @@ class OCRRulesExtractor:
                 return self._make_field(img, line, m.group(1).strip())
         return ExtractedField(value=None, supported=False)
 
+    def _match_line_items(self, img: Image.Image, lines: list[OCRLine]) -> list[dict]:
+        pattern = re.compile(
+            r"^(?P<desc>[A-Za-z][A-Za-z0-9\s\-]{2,}?)\s+(?:\|\s*Qty:\s*|\s*)(?P<qty>\d+)\s+(?:\|\s*)?\$?(?P<unit>\d+(?:\.\d{1,2})?)\s+(?:\|\s*)?\$?(?P<line>\d+(?:\.\d{1,2})?)$",
+            re.I,
+        )
+        items: list[dict] = []
+        for line in lines:
+            m = pattern.match(line.text.strip())
+            if not m:
+                continue
+            desc = m.group("desc").strip()
+            if desc.lower() in {"description", "item", "line description"}:
+                continue
+            items.append(
+                {
+                    "description": desc,
+                    "quantity": int(m.group("qty")),
+                    "unit_price": float(m.group("unit")),
+                    "line_total": float(m.group("line")),
+                    "source_text": line.text,
+                    "crop_base64": _crop_to_base64(img, line.bbox),
+                }
+            )
+        return items
+
     def _match_total_quantity(self, img: Image.Image, lines: list[OCRLine]) -> ExtractedField:
         pattern = re.compile(
             r"(?:Total\s*Quantity|Total\s*Qty|Total\s*Units|Items\s*Count)\s*[:\-]\s*(\d+)",
@@ -138,6 +190,31 @@ class OCRRulesExtractor:
             if m:
                 return self._make_field(img, line, int(m.group(1)))
         return ExtractedField(value=None, supported=False)
+
+    def _match_line_items(self, img: Image.Image, lines: list[OCRLine]) -> list[dict]:
+        pattern = re.compile(
+            r"^(?P<desc>[A-Za-z][A-Za-z0-9\s\-]{2,}?)\s+(?:\|\s*Qty:\s*|\s*)(?P<qty>\d+)\s+(?:\|\s*)?\$?(?P<unit>\d+(?:\.\d{1,2})?)\s+(?:\|\s*)?\$?(?P<line>\d+(?:\.\d{1,2})?)$",
+            re.I,
+        )
+        items: list[dict] = []
+        for line in lines:
+            m = pattern.match(line.text.strip())
+            if not m:
+                continue
+            desc = m.group("desc").strip()
+            if desc.lower() in {"description", "item", "line description"}:
+                continue
+            items.append(
+                {
+                    "description": desc,
+                    "quantity": int(m.group("qty")),
+                    "unit_price": float(m.group("unit")),
+                    "line_total": float(m.group("line")),
+                    "source_text": line.text,
+                    "crop_base64": _crop_to_base64(img, line.bbox),
+                }
+            )
+        return items
 
     def _match_total(self, img: Image.Image, lines: list[OCRLine]) -> ExtractedField:
         pattern = re.compile(
@@ -152,6 +229,31 @@ class OCRRulesExtractor:
                 val = float(m.group(1).replace(",", ""))
                 return self._make_field(img, line, val)
         return ExtractedField(value=None, supported=False)
+
+    def _match_line_items(self, img: Image.Image, lines: list[OCRLine]) -> list[dict]:
+        pattern = re.compile(
+            r"^(?P<desc>[A-Za-z][A-Za-z0-9\s\-]{2,}?)\s+(?:\|\s*Qty:\s*|\s*)(?P<qty>\d+)\s+(?:\|\s*)?\$?(?P<unit>\d+(?:\.\d{1,2})?)\s+(?:\|\s*)?\$?(?P<line>\d+(?:\.\d{1,2})?)$",
+            re.I,
+        )
+        items: list[dict] = []
+        for line in lines:
+            m = pattern.match(line.text.strip())
+            if not m:
+                continue
+            desc = m.group("desc").strip()
+            if desc.lower() in {"description", "item", "line description"}:
+                continue
+            items.append(
+                {
+                    "description": desc,
+                    "quantity": int(m.group("qty")),
+                    "unit_price": float(m.group("unit")),
+                    "line_total": float(m.group("line")),
+                    "source_text": line.text,
+                    "crop_base64": _crop_to_base64(img, line.bbox),
+                }
+            )
+        return items
 
 
 class GeminiVLMExtractor:
@@ -257,6 +359,7 @@ class SimulatedVLMExtractor:
             invoice_number=ocr_res.invoice_number,
             total_quantity=ocr_res.total_quantity,
             total=ocr_res.total,
+            line_items=ocr_res.line_items,
             processing_time_ms=elapsed_ms,
             is_simulated=True,
         )

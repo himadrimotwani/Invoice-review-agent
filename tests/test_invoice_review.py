@@ -32,12 +32,46 @@ def test_demo_fixtures_ocr_and_reconciliation(tmp_path: Path) -> None:
     assert recon_ok.needs_review is False
     assert recon_ok.discrepancies == []
 
-    # 2. Needs review due to qty & total mismatch
+    # 2. Needs review due to qty & total mismatch (plus line-item quantity mismatch)
     ext_bad = extractor.extract(fixtures["needs_review"])
     recon_bad = reconcile_invoice(ext_bad, pos["PO-1002"])
     assert recon_bad.status == "needs_review"
     assert recon_bad.needs_review is True
-    assert {d.field for d in recon_bad.discrepancies} == {"total_quantity", "total"}
+    bad_fields = {d.field for d in recon_bad.discrepancies}
+    assert {"total_quantity", "total"}.issubset(bad_fields)
+    assert "line_item:Shipping Boxes:quantity" in bad_fields
+
+
+def test_line_item_extraction_and_mismatch_detection(tmp_path: Path) -> None:
+    fixtures = generate_demo_fixtures(tmp_path / "demo")
+    pos = {po.po_number: po for po in get_sample_purchase_orders()}
+    extractor = OCRRulesExtractor()
+
+    ext_ok = extractor.extract(fixtures["reconciles"])
+    assert len(ext_ok.line_items) == 2
+    assert ext_ok.line_items[0]["description"] == "Printer Paper"
+    assert ext_ok.line_items[0]["quantity"] == 10
+    assert ext_ok.line_items[0]["crop_base64"] is not None
+
+    # Even if aggregate total_quantity and total match, a line-level unit_price mismatch is caught
+    po = pos["PO-1001"]
+    swapped = ExtractedInvoice(
+        extractor="test",
+        vendor=ExtractedField(value=po.vendor, supported=True, evidence=SourceEvidence(text=po.vendor)),
+        invoice_number=ExtractedField(value="INV-999", supported=True, evidence=SourceEvidence(text="INV-999")),
+        total_quantity=ExtractedField(value=po.total_quantity, supported=True, evidence=SourceEvidence(text="12")),
+        total=ExtractedField(value=po.total, supported=True, evidence=SourceEvidence(text="420.00")),
+        line_items=[
+            {"description": "Printer Paper", "quantity": 10, "unit_price": 26.00, "line_total": 260.00},
+            {"description": "Toner Cartridge", "quantity": 2, "unit_price": 80.00, "line_total": 160.00},
+        ],
+    )
+    recon = reconcile_invoice(swapped, po)
+    assert recon.needs_review is True
+    assert {d.field for d in recon.discrepancies} == {
+        "line_item:Printer Paper:unit_price",
+        "line_item:Toner Cartridge:unit_price",
+    }
 
 
 def test_unsupported_fields_route_to_review() -> None:

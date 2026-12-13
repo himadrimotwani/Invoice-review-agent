@@ -190,6 +190,31 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                     )
                 disc_html = f'<div class="alert"><strong>Routed to Reviewer:</strong><ul>{items_li}</ul></div>'
 
+            line_items_html = ""
+            if rec.extracted.line_items:
+                li_rows = ""
+                for item in rec.extracted.line_items:
+                    li_crop = (
+                        f'<img class="crop" src="{item["crop_base64"]}" alt="line crop"/>'
+                        if item.get("crop_base64")
+                        else '<span class="muted">No crop</span>'
+                    )
+                    li_rows += (
+                        f"<tr>"
+                        f"<td>{html.escape(str(item.get('description', '')))}</td>"
+                        f"<td>{html.escape(str(item.get('quantity', '')))}</td>"
+                        f"<td>${float(item.get('unit_price', 0)):.2f}</td>"
+                        f"<td>${float(item.get('line_total', 0)):.2f}</td>"
+                        f"<td>{li_crop}</td>"
+                        f"</tr>"
+                    )
+                line_items_html = (
+                    "<details style='margin-top:0.75rem;'><summary><strong>Line Items "
+                    f"({len(rec.extracted.line_items)})</strong></summary>"
+                    "<table><thead><tr><th>Description</th><th>Qty</th><th>Unit Price</th><th>Line Total</th><th>Source Crop</th></tr></thead>"
+                    f"<tbody>{li_rows}</tbody></table></details>"
+                )
+
             actions_html = ""
             if rec.approval_status == "pending":
                 actions_html = f"""
@@ -222,6 +247,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
                 <thead><tr><th>Field</th><th>Extracted Value</th><th>Source Text</th><th>Source Crop</th></tr></thead>
                 <tbody>{fields_rows}</tbody>
               </table>
+              {line_items_html}
               {actions_html}
             </div>
             """
